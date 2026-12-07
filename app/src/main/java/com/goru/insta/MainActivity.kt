@@ -298,7 +298,7 @@ class MainActivity : Activity() {
         }
         val hostInput = EditText(this).apply {
             hint = "e.g. 192.0.2.10"
-            singleLine = true
+            isSingleLine = true
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
             setText(proxyPrefs.getString("host", ""))
         }
