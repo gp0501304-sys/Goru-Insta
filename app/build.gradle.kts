@@ -5,6 +5,7 @@ plugins {
 
 dependencies {
     implementation("androidx.webkit:webkit:1.14.0")
+    implementation("androidx.security:security-crypto:1.1.0-alpha07")
 }
 
 android {
