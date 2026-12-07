@@ -1,11 +1,13 @@
 package com.goru.insta
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
+import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -16,11 +18,19 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.ArrayAdapter
 import android.widget.Button
+import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
+import androidx.webkit.ProxyConfig
+import androidx.webkit.ProxyController
+import androidx.webkit.WebViewFeature
+import java.util.concurrent.Executor
 
 /**
  * GORU INSTA is an independent app shell for Instagram's official website.
@@ -30,10 +40,13 @@ class MainActivity : Activity() {
     private lateinit var webView: WebView
     private lateinit var progressBar: ProgressBar
     private lateinit var pageTitle: TextView
+    private lateinit var proxyButton: Button
     private var uploadCallback: ValueCallback<Array<Uri>>? = null
     private val fileRequestCode = 4102
 
     private val homeUrl = "https://www.instagram.com/"
+    private val proxyPrefs by lazy { getSharedPreferences("proxy_settings", MODE_PRIVATE) }
+    private val proxyTypes = arrayOf("HTTP", "HTTPS", "SOCKS5")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -150,7 +163,24 @@ class MainActivity : Activity() {
             }
         }
 
-        root.addView(webView, LinearLayout.LayoutParams(
+        // WebView content and the floating proxy control share this frame.
+        val webFrame = FrameLayout(this)
+        webFrame.addView(webView, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        ))
+        proxyButton = Button(this).apply {
+            textSize = 11f
+            isAllCaps = false
+            setPadding(dp(10), 0, dp(10), 0)
+            setOnClickListener { showProxyDialog() }
+        }
+        val proxyButtonParams = FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, dp(48), Gravity.END or Gravity.BOTTOM
+        ).apply {
+            setMargins(dp(8), dp(8), dp(14), dp(16))
+        }
+        webFrame.addView(proxyButton, proxyButtonParams)
+        root.addView(webFrame, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
         ))
 
@@ -183,9 +213,186 @@ class MainActivity : Activity() {
         addControl("Browser") { openInBrowser() }
         root.addView(controls)
         setContentView(root)
+        updateProxyButton()
 
-        if (savedInstanceState == null) webView.loadUrl(homeUrl)
-        else if (webView.restoreState(savedInstanceState) == null) webView.loadUrl(homeUrl)
+        // Apply a saved proxy before the first page navigation.
+        if (proxyPrefs.getBoolean("enabled", false)) {
+            val host = proxyPrefs.getString("host", "").orEmpty()
+            val port = proxyPrefs.getInt("port", 0)
+            val type = proxyPrefs.getString("type", "HTTP").orEmpty()
+            if (host.isNotBlank() && port in 1..65535 && type in proxyTypes) {
+                applyProxyConfig(type, host, port, reloadAfterApply = false) {
+                    restoreOrOpenPage(savedInstanceState)
+                }
+            } else {
+                proxyPrefs.edit().putBoolean("enabled", false).apply()
+                restoreOrOpenPage(savedInstanceState)
+            }
+        } else {
+            restoreOrOpenPage(savedInstanceState)
+        }
+    }
+
+    private fun restoreOrOpenPage(savedInstanceState: Bundle?) {
+        if (savedInstanceState == null || webView.restoreState(savedInstanceState) == null) {
+            webView.loadUrl(homeUrl)
+        }
+    }
+
+    private fun showProxyDialog() {
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+        }
+        val typeLabel = TextView(this).apply {
+            text = "Proxy type"
+            textSize = 14f
+        }
+        val typeSpinner = Spinner(this).apply {
+            adapter = ArrayAdapter(
+                this@MainActivity,
+                android.R.layout.simple_spinner_dropdown_item,
+                proxyTypes
+            )
+            val savedType = proxyPrefs.getString("type", "HTTP")
+            setSelection(proxyTypes.indexOf(savedType).coerceAtLeast(0))
+        }
+        val hostLabel = TextView(this).apply {
+            text = "Proxy hostname or IP"
+            textSize = 14f
+            setPadding(0, dp(12), 0, 0)
+        }
+        val hostInput = EditText(this).apply {
+            hint = "e.g. 192.0.2.10"
+            singleLine = true
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            setText(proxyPrefs.getString("host", ""))
+        }
+        val portLabel = TextView(this).apply {
+            text = "Port"
+            textSize = 14f
+            setPadding(0, dp(8), 0, 0)
+        }
+        val portInput = EditText(this).apply {
+            hint = "e.g. 8080 or 1080"
+            singleLine = true
+            inputType = InputType.TYPE_CLASS_NUMBER
+            val savedPort = proxyPrefs.getInt("port", 0)
+            if (savedPort > 0) setText(savedPort.toString())
+        }
+        form.addView(typeLabel)
+        form.addView(typeSpinner)
+        form.addView(hostLabel)
+        form.addView(hostInput)
+        form.addView(portLabel)
+        form.addView(portInput)
+
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Floating Proxy")
+            .setView(form)
+            .setPositiveButton("Save & Turn ON", null)
+            .setNeutralButton("Turn OFF", null)
+            .setNegativeButton("Cancel", null)
+            .create()
+
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val host = hostInput.text.toString().trim()
+                val port = portInput.text.toString().toIntOrNull()
+                val type = typeSpinner.selectedItem.toString()
+                if (host.isBlank() || port == null || port !in 1..65535) {
+                    Toast.makeText(this, "Enter a valid proxy host and port (1–65535)", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                proxyPrefs.edit()
+                    .putString("type", type)
+                    .putString("host", host)
+                    .putInt("port", port)
+                    .putBoolean("enabled", true)
+                    .apply()
+                applyProxyConfig(type, host, port, reloadAfterApply = true)
+                dialog.dismiss()
+            }
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                turnProxyOff()
+                dialog.dismiss()
+            }
+        }
+        dialog.show()
+    }
+
+    private fun applyProxyConfig(
+        type: String,
+        host: String,
+        port: Int,
+        reloadAfterApply: Boolean,
+        onApplied: (() -> Unit)? = null
+    ) {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) {
+            proxyPrefs.edit().putBoolean("enabled", false).apply()
+            updateProxyButton()
+            Toast.makeText(this, "Proxy override is not supported by this Android System WebView", Toast.LENGTH_LONG).show()
+            onApplied?.invoke()
+            return
+        }
+
+        val scheme = when (type) {
+            "SOCKS5" -> "socks"
+            "HTTPS" -> "https"
+            else -> "http"
+        }
+        val proxyUrl = "$scheme://$host:$port"
+        try {
+            val config = ProxyConfig.Builder().addProxyRule(proxyUrl).build()
+            ProxyController.getInstance().setProxyOverride(
+                config,
+                Executor { command -> runOnUiThread(command) },
+                Runnable {
+                    updateProxyButton()
+                    if (reloadAfterApply) webView.reload()
+                    Toast.makeText(this, "$type proxy enabled", Toast.LENGTH_SHORT).show()
+                    onApplied?.invoke()
+                }
+            )
+        } catch (error: Exception) {
+            proxyPrefs.edit().putBoolean("enabled", false).apply()
+            updateProxyButton()
+            Toast.makeText(this, "Could not enable proxy: ${error.message ?: "unsupported configuration"}", Toast.LENGTH_LONG).show()
+            onApplied?.invoke()
+        }
+    }
+
+    private fun turnProxyOff() {
+        proxyPrefs.edit().putBoolean("enabled", false).apply()
+        updateProxyButton()
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) {
+            webView.reload()
+            Toast.makeText(this, "Proxy is OFF", Toast.LENGTH_SHORT).show()
+            return
+        }
+        try {
+            ProxyController.getInstance().clearProxyOverride(
+                Executor { command -> runOnUiThread(command) },
+                Runnable {
+                    updateProxyButton()
+                    webView.reload()
+                    Toast.makeText(this, "Proxy is OFF", Toast.LENGTH_SHORT).show()
+                }
+            )
+        } catch (_: Exception) {
+            webView.reload()
+            Toast.makeText(this, "Proxy is OFF", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun updateProxyButton() {
+        if (!::proxyButton.isInitialized) return
+        val enabled = proxyPrefs.getBoolean("enabled", false)
+        proxyButton.text = if (enabled) "Proxy ON" else "Proxy OFF"
+        proxyButton.setTextColor(Color.WHITE)
+        proxyButton.setBackgroundTintList(android.content.res.ColorStateList.valueOf(
+            if (enabled) Color.rgb(35, 145, 85) else Color.rgb(65, 75, 90)
+        ))
     }
 
     private fun openInBrowser() {
