@@ -3,6 +3,10 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+dependencies {
+    implementation("androidx.webkit:webkit:1.14.0")
+}
+
 android {
     namespace = "com.goru.insta"
     compileSdk = 35
