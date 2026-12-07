@@ -1,13 +1,20 @@
 # GORU INSTA
 
-Android WebView wrapper for Instagram's official website.
+GORU INSTA is an independent Android app shell that opens Instagram's official website in an in-app WebView.
+
+## Features
+- Opens the official Instagram website at https://www.instagram.com/.
+- Normal Android status and navigation bars remain visible (not immersive/full-screen).
+- Home, Back, Forward, Refresh, and Browser controls.
+- WebView cookies, JavaScript, and DOM storage for the website's normal web experience.
+- System file picker support for website upload flows.
+- Loading progress and current website host display.
+- Session/page state restoration where supported by Android WebView.
 
 ## Build
-Push to `main` or run the **Build GORU INSTA APK** workflow manually in GitHub Actions. The debug APK is uploaded as an Actions artifact.
+Push to `main` or run the **Build GORU INSTA APK** workflow manually in GitHub Actions. The debug APK is uploaded as an Actions artifact named `GORU-INSTA-debug-apk`.
 
-## Notes
-- Opens https://www.instagram.com/ inside a regular app window (not immersive/full-screen).
-- Includes Home, Back, Forward and Refresh controls.
-- Enables WebView cookies, JavaScript, DOM storage and the system file picker for uploads.
-- Instagram controls the website, account access and available features. Some features may require the Instagram app or may not be supported in WebView.
-- This app is not affiliated with or endorsed by Instagram or Meta.
+## Important
+- Instagram/Meta controls the website, sign-in, account creation, and available features. Some login or account features may block embedded browsers or require the official Instagram app/browser. Use the **Browser** control if the website does not work correctly inside the app.
+- GORU INSTA does not collect Instagram passwords and is not affiliated with, endorsed by, or sponsored by Instagram or Meta.
+- This project uses an original Android app shell; it does not copy or repackage Instagram Lite's proprietary source or APK.
