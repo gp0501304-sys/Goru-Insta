@@ -10,6 +10,15 @@ GORU INSTA is an independent Android app shell that opens Instagram's official w
 - System file picker support for website upload flows.
 - Loading progress and current website host display.
 - Session/page state restoration where supported by Android WebView.
+- Floating proxy button with HTTP, HTTPS, and SOCKS5 proxy types.
+- Save proxy hostname/IP and port; proxy setting is remembered between app launches.
+- Turn the proxy ON or OFF from the floating control.
+
+## Proxy notes
+- Proxy override is applied to WebView requests made by GORU INSTA, not all traffic from the phone or other apps.
+- Proxy support depends on the Android System WebView version and its proxy-override feature.
+- The proxy form currently accepts hostname/IP and port. It does not provide proxy username/password authentication.
+- The ON/OFF label reports the saved proxy setting, not a verified test of the proxy server's availability.
 
 ## Build
 Push to `main` or run the **Build GORU INSTA APK** workflow manually in GitHub Actions. The debug APK is uploaded as an Actions artifact named `GORU-INSTA-debug-apk`.
