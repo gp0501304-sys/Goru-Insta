@@ -309,7 +309,7 @@ class MainActivity : Activity() {
         }
         val portInput = EditText(this).apply {
             hint = "e.g. 8080 or 1080"
-            singleLine = true
+            isSingleLine = true
             inputType = InputType.TYPE_CLASS_NUMBER
             val savedPort = proxyPrefs.getInt("port", 0)
             if (savedPort > 0) setText(savedPort.toString())
@@ -328,7 +328,7 @@ class MainActivity : Activity() {
         }
         val usernameInput = EditText(this).apply {
             hint = "Username"
-            singleLine = true
+            isSingleLine = true
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
             setText(secureProxyPrefs.getString("username", ""))
         }
@@ -339,7 +339,7 @@ class MainActivity : Activity() {
         }
         val passwordInput = EditText(this).apply {
             hint = "Password"
-            singleLine = true
+            isSingleLine = true
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
             setText(secureProxyPrefs.getString("password", ""))
         }
