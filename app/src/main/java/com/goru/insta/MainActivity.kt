@@ -18,6 +18,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.webkit.HttpAuthHandler
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
@@ -30,6 +31,8 @@ import android.widget.Toast
 import androidx.webkit.ProxyConfig
 import androidx.webkit.ProxyController
 import androidx.webkit.WebViewFeature
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKey
 import java.util.concurrent.Executor
 
 /**
@@ -46,6 +49,18 @@ class MainActivity : Activity() {
 
     private val homeUrl = "https://www.instagram.com/"
     private val proxyPrefs by lazy { getSharedPreferences("proxy_settings", MODE_PRIVATE) }
+    private val secureProxyPrefs by lazy {
+        val masterKey = MasterKey.Builder(this)
+            .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+            .build()
+        EncryptedSharedPreferences.create(
+            this,
+            "secure_proxy_credentials",
+            masterKey,
+            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+        )
+    }
     private val proxyTypes = arrayOf("HTTP", "HTTPS", "SOCKS5")
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -120,6 +135,25 @@ class MainActivity : Activity() {
                         }
                         true
                     }
+                }
+            }
+
+            override fun onReceivedHttpAuthRequest(
+                view: WebView,
+                handler: HttpAuthHandler,
+                host: String,
+                realm: String
+            ) {
+                val proxyHost = proxyPrefs.getString("host", "").orEmpty()
+                val username = secureProxyPrefs.getString("username", "").orEmpty()
+                val password = secureProxyPrefs.getString("password", "").orEmpty()
+                if (proxyPrefs.getBoolean("enabled", false) &&
+                    host.equals(proxyHost, ignoreCase = true) &&
+                    username.isNotBlank()
+                ) {
+                    handler.proceed(username, password)
+                } else {
+                    super.onReceivedHttpAuthRequest(view, handler, host, realm)
                 }
             }
 
@@ -287,6 +321,33 @@ class MainActivity : Activity() {
         form.addView(portLabel)
         form.addView(portInput)
 
+        val usernameLabel = TextView(this).apply {
+            text = "Proxy username (optional)"
+            textSize = 14f
+            setPadding(0, dp(8), 0, 0)
+        }
+        val usernameInput = EditText(this).apply {
+            hint = "Username"
+            singleLine = true
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+            setText(secureProxyPrefs.getString("username", ""))
+        }
+        val passwordLabel = TextView(this).apply {
+            text = "Proxy password (optional)"
+            textSize = 14f
+            setPadding(0, dp(8), 0, 0)
+        }
+        val passwordInput = EditText(this).apply {
+            hint = "Password"
+            singleLine = true
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setText(secureProxyPrefs.getString("password", ""))
+        }
+        form.addView(usernameLabel)
+        form.addView(usernameInput)
+        form.addView(passwordLabel)
+        form.addView(passwordInput)
+
         val dialog = AlertDialog.Builder(this)
             .setTitle("Floating Proxy")
             .setView(form)
@@ -309,6 +370,10 @@ class MainActivity : Activity() {
                     .putString("host", host)
                     .putInt("port", port)
                     .putBoolean("enabled", true)
+                    .apply()
+                secureProxyPrefs.edit()
+                    .putString("username", usernameInput.text.toString())
+                    .putString("password", passwordInput.text.toString())
                     .apply()
                 applyProxyConfig(type, host, port, reloadAfterApply = true)
                 dialog.dismiss()
